@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OTM — Move Now</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body{background:#0d1117;font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif;
+      min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:1rem}
+    .card{max-width:420px;width:100%;background:#161b22;border:1px solid #30363d;border-radius:1.25rem;
+      box-shadow:0 20px 25px -5px rgba(0,0,0,.5),0 8px 10px -6px rgba(0,0,0,.5);padding:1.25rem}
+    .time{font-size:3.25rem;font-weight:800;color:#58a6ff;transition:.25s all;text-align:center}
+    .status{color:#8b949e;font-weight:500;font-size:.9rem;text-align:center;margin-top:.25rem}
+    .alert{color:#f85149;animation:pulse 1s infinite}
+    @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.05)}100%{transform:scale(1)}}
+    .btn:active{transform:translateY(1px)}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="flex items-center justify-between mb-3">
+      <h1 class="text-white font-bold tracking-tight">OTM — Opportunities To Move</h1>
+      <span id="badge" class="text-xs rounded-full px-2 py-1 bg-red-600/20 text-red-300 border border-red-700/40">1000s</span>
+    </div>
+
+    <div id="time" class="time">—</div>
+    <div id="status" class="status">Next break in…</div>
+
+    <div class="mt-4 grid grid-cols-3 gap-2">
+      <button id="startBtn" class="btn bg-indigo-600 text-white rounded-lg py-2 font-semibold">Start</button>
+      <button id="pauseBtn" class="btn bg-slate-700 text-slate-100 rounded-lg py-2">Pause</button>
+      <button id="resetBtn" class="btn bg-slate-800 text-slate-200 rounded-lg py-2 border border-slate-600">Reset</button>
+    </div>
+
+    <button id="moveBtn" class="mt-4 w-full bg-red-600 text-white py-3 rounded-xl font-bold tracking-wide hidden">MOVE NOW</button>
+
+    <div id="ideaWrap" class="mt-4 p-3 rounded-lg bg-slate-800/70 text-slate-200 hidden">
+      <div class="text-xs uppercase tracking-wide text-indigo-300 mb-1">Activity</div>
+      <div id="idea" class="text-sm"></div>
+    </div>
+
+    <div class="mt-3 grid grid-cols-2 gap-2">
+      <button id="ideaBtn" class="btn bg-indigo-600/90 text-white py-2 rounded-lg font-semibold">✨ Break Idea</button>
+      <button id="enableAudioBtn" class="btn bg-slate-700 text-slate-100 py-2 rounded-lg">Enable Sound</button>
+    </div>
+
+    <p class="mt-3 text-[12px] text-slate-400">
+      Tip: keep this tab open. On first tap, allow sound for voice. Vibration works on mobile.
+    </p>
+  </main>
+
+  <script>
+    // ---- Config ----
+    const INTERVAL_SECONDS = 1000; // change if you like
+    let timeLeft = INTERVAL_SECONDS;
+    let timer = null;
+    let audioEnabled = false;
+
+    // ---- Elements ----
+    const timeEl = document.getElementById('time');
+    const statusEl = document.getElementById('status');
+    const badgeEl = document.getElementById('badge');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const moveBtn  = document.getElementById('moveBtn');
+    const ideaBtn  = document.getElementById('ideaBtn');
+    const enableAudioBtn = document.getElementById('enableAudioBtn');
+    const ideaWrap = document.getElementById('ideaWrap');
+    const ideaEl   = document.getElementById('idea');
+
+    badgeEl.textContent = `${INTERVAL_SECONDS}s`;
+
+    // ---- Utils ----
+    const two = n => String(n).padStart(2,'0');
+    const fmt = s => `${two(Math.floor(s/60))}:${two(s%60)}`;
+    function vibrate(){ if (navigator.vibrate) navigator.vibrate([0, 100, 60, 120]); }
+    function speak(text){
+      if (!audioEnabled || !('speechSynthesis' in window)) return;
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.0; u.pitch = 1.0;
+      const vs = speechSynthesis.getVoices();
+      const en = vs.find(v=>/en-|English/i.test(v.lang||v.name));
+      if (en) u.voice = en;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    }
+
+    // ---- Ideas (local) ----
+    const IDEAS = [
+      "Doorway chest opener: forearms on frame, lean forward for 3 slow breaths.",
+      "Figure-4 sit stretch: ankle on knee, hinge forward 20s each side.",
+      "Desk calf pumps: 20 heel raises, 20 toe raises.",
+      "Neck clock: draw a slow circle with your nose 5× each way.",
+      "Box breath: 4 in / 4 hold / 4 out / 4 hold — 4 rounds."
+    ];
+    const idea = () => IDEAS[Math.floor(Math.random()*IDEAS.length)];
+
+    // ---- UI states ----
+    function showCountdown(){
+      moveBtn.classList.add('hidden');
+      timeEl.classList.remove('alert');
+      statusEl.textContent = 'Next break in…';
+      ideaWrap.classList.add('hidden');
+    }
+    function showAlert(){
+      timeEl.textContent = 'MOVE NOW!';
+      timeEl.classList.add('alert');
+      statusEl.textContent = 'It’s time for a quick break.';
+      moveBtn.classList.remove('hidden');
+    }
+
+    // ---- Timer ----
+    function tick(){
+      if (timeLeft <= 0){
+        showAlert();
+        vibrate();
+        speak("Move now!");
+        clearInterval(timer);
+        // Auto restart after 5s
+        setTimeout(()=>{ timeLeft = INTERVAL_SECONDS; render(); start(); }, 5000);
+        return;
+      }
+      render();
+      timeLeft -= 1;
+    }
+    function render(){
+      timeEl.textContent = fmt(timeLeft);
+    }
+    function start(){
+      showCountdown();
+      clearInterval(timer);
+      tick(); // immediate paint
+      timer = setInterval(tick, 1000);
+    }
+    function pause(){
+      clearInterval(timer);
+      statusEl.textContent = 'Paused';
+    }
+    function reset(){
+      clearInterval(timer);
+      timeLeft = INTERVAL_SECONDS;
+      render();
+      showCountdown();
+    }
+
+    // ---- Events ----
+    startBtn.addEventListener('click', start);
+    pauseBtn.addEventListener('click', pause);
+    resetBtn.addEventListener('click', reset);
+
+    moveBtn.addEventListener('click', ()=>{
+      ideaEl.textContent = idea();
+      ideaWrap.classList.remove('hidden');
+      vibrate();
+      timeLeft = INTERVAL_SECONDS;
+      start();
+    });
+
+    ideaBtn.addEventListener('click', ()=>{
+      ideaEl.textContent = idea();
+      ideaWrap.classList.remove('hidden');
+      vibrate();
+    });
+
+    enableAudioBtn.addEventListener('click', ()=>{
+      // One user gesture to unlock speech on mobile
+      audioEnabled = true;
+      speak("Sound enabled.");
+      enableAudioBtn.textContent = "Sound On";
+      enableAudioBtn.disabled = true;
+    });
+
+    // Initial
+    render();
+  </script>
+</body>
+</html>
